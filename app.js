@@ -1,25 +1,51 @@
 // Browser side of the tuner: microphone, audio graph, frame loop and UI.
 // All pitch math lives in pitch.js.
-import { yin, rms, freqToSwar, freqToNote, createSmoother, NOTE_NAMES } from './pitch.js?v=3';
+import { yin, rms, freqToSwar, freqToNote, createSmoother, NOTE_NAMES } from './pitch.js?v=4';
 
 // Bump this, and every ?v= in index.html and the import above, whenever a served file changes,
 // so phones fetch fresh copies instead of reusing cached ones. tests/version.test.js checks they match.
-export const APP_VERSION = '3';
+export const APP_VERSION = '4';
 
 const FFT_SIZE = 4096;        // ~85 ms at 48 kHz: several periods even for low bayan notes
 const MIN_FREQ = 60;
 const MAX_FREQ = 1000;
 const YIN_THRESHOLD = 0.2;
-const GATE_RMS = 0.01;        // below this level the frame is treated as silence
+const GATE_RMS = 0.003;       // about −50 dB: below this the frame is treated as silence
 const IN_TUNE_CENTS = 5;
 const CLOSE_CENTS = 15;
 const DIAL_DEG_PER_CENT = 60 / 50; // ±50 cents fills ±60° of the dial
 const STORAGE_KEY = 'swar.sa';
 const SILENCE_MS = 2000;      // a real microphone is never exactly silent for this long
-const LEVEL_MIN_DB = -60;     // left end of the level meter
+const LEVEL_MIN_DB = -70;     // left end of the level meter
 
 const $ = (id) => document.getElementById(id);
 $('version').textContent = `v${APP_VERSION}`;
+
+// Diagnostics line, shown by tapping the version label: what the audio and detector are doing.
+const diag = { el: $('diag'), on: false, last: 0, peakDb: -Infinity, pitched: 0, frames: 0 };
+$('version').addEventListener('click', () => {
+  diag.on = !diag.on;
+  diag.el.hidden = !diag.on;
+  if (diag.on) diag.el.textContent = ctx ? '…' : 'audio off (tap Start)';
+});
+const toDb = (v) => (v > 0 ? 20 * Math.log10(v) : -Infinity);
+const fmtDb = (db) => (db === -Infinity ? '−∞' : `${Math.round(db)}`.replace('-', '−'));
+
+function renderDiag(now, level, raw) {
+  if (!diag.on) return;
+  diag.frames++;
+  if (raw) diag.pitched++;
+  diag.peakDb = Math.max(diag.peakDb, toDb(level));
+  if (now - diag.last < 250) return;
+  const pitch = raw ? `${raw.freq.toFixed(1)} Hz (${raw.confidence.toFixed(2)})` : 'none';
+  diag.el.textContent =
+    `${ctx.state} · ${ctx.sampleRate} Hz · level ${fmtDb(toDb(level))} dB, max ${fmtDb(diag.peakDb)}, ` +
+    `gate ${fmtDb(toDb(GATE_RMS))} · pitch ${pitch} · ${diag.pitched}/${diag.frames} frames`;
+  diag.last = now;
+  diag.peakDb = -Infinity;
+  diag.pitched = 0;
+  diag.frames = 0;
+}
 const els = {
   sa: $('sa'), start: $('start'), status: $('status'),
   swar: $('swar'), note: $('note'), details: $('details'), needle: $('needle'),
@@ -159,12 +185,12 @@ function frame() {
     setStatus('No sound is reaching the tuner. Tap Restart.', true);
   }
 
-  let freq = null;
+  let raw = null;
   if (level >= GATE_RMS) {
-    const r = yin(buf, ctx.sampleRate, { minFreq: MIN_FREQ, maxFreq: MAX_FREQ, threshold: YIN_THRESHOLD });
-    if (r) freq = r.freq;
+    raw = yin(buf, ctx.sampleRate, { minFreq: MIN_FREQ, maxFreq: MAX_FREQ, threshold: YIN_THRESHOLD });
   }
-  render(smoother.push(freq, now));
+  renderDiag(now, level, raw);
+  render(smoother.push(raw ? raw.freq : null, now));
 }
 
 async function requestWakeLock() {

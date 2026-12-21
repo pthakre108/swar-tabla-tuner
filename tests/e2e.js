@@ -51,9 +51,9 @@ function check(cond, msg) {
   if (!cond) failures++;
 }
 
-async function run(freq, saIndex, expectSwar, expectState, expectNote) {
+async function run(freq, saIndex, expectSwar, expectState, expectNote, amp = 0.3) {
   const wav = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tuner-')), 'tone.wav');
-  writeTone(wav, freq);
+  writeTone(wav, freq, 4, amp);
   const browser = await chromium.launch({
     args: [
       '--use-fake-ui-for-media-stream',
@@ -86,6 +86,11 @@ async function run(freq, saIndex, expectSwar, expectState, expectNote) {
     const levelWidth = await page.evaluate(() => parseFloat(document.getElementById('level-fill').style.width));
     check(levelWidth > 40, `level meter shows sound (${levelWidth.toFixed(0)}%)`);
     check((await page.textContent('#start')) === 'Stop', 'button shows Stop while listening');
+    await page.click('#version');
+    await page.waitForTimeout(600);
+    const diagText = await page.textContent('#diag');
+    check(await page.isVisible('#diag') && /running · \d+ Hz · level/.test(diagText) && !/pitch none/.test(diagText),
+      `diagnostics line shows audio and a pitch: "${diagText}"`);
 
     await page.reload();
     check((await page.inputValue('#sa')) === String(saIndex), 'Sa choice survives a reload');
@@ -124,6 +129,7 @@ try {
   await run(196.0 * Math.pow(2, 25 / 1200), 7, 'Sa', 'off', 'G3');           // G + 25 cents over Sa = G
   await run(155.56 * Math.pow(2, -10 / 1200), 0, 'komal Ga', 'close', 'D♯3'); // D♯3 − 10 cents over Sa = C
   await run(138.59, 1, 'Sa', 'in-tune', 'C♯3');                              // C♯3 over Sa = C♯
+  await run(220.0, 9, 'Sa', 'in-tune', 'A3', 0.02);                          // quiet tone: below the old gate, above the new one
   await runSilent();
 } finally {
   server.close();
