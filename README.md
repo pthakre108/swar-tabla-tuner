@@ -10,6 +10,8 @@ Open the GitHub Pages link on your phone. The microphone only works on `https` p
 
 **Add it to your Home Screen** to use it like an app: in Safari tap Share → Add to Home Screen. It opens full screen with its own icon.
 
+**Reference tone:** tap **♪ Play Sa** to hear your Sa (middle octave), and tap again to stop. It plays even when the phone is on silent, and the tuner pauses its reading while it plays.
+
 Tips:
 
 - Strike cleanly near the edge (kinar) and hold the phone close. After the sound dies away, the reading stays on screen, dimmed, for about 1.5 s.
@@ -21,6 +23,7 @@ Tips:
 | --- | --- |
 | `index.html`, `style.css` | The page and its styles |
 | `app.js` | Microphone, audio, frame loop and display |
+| `tone.js` | Generates the looping reference-tone WAV for **Play Sa**. No DOM or audio code. |
 | `pitch.js` | Pure pitch math: YIN pitch detection, frequency → swar + cents, smoothing. No DOM or audio code. |
 | `icon.svg` | App icon source; the PNG icons are rendered from it with `node tools/make-icons.js` (only needed after editing the icon; needs Playwright) |
 | `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | Home Screen and manifest icons |

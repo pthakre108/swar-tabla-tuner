@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <title>Swar Tabla Tuner</title>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body class="idle">
   <header>
@@ -48,9 +48,11 @@
   </main>
 
   <footer>
+    <button id="tone" type="button" aria-pressed="false">♪ Play Sa</button>
     <button id="start" type="button">Start</button>
   </footer>
+  <audio id="tone-audio" loop preload="none"></audio>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>
