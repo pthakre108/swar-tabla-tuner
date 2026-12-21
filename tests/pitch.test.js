@@ -189,3 +189,43 @@ test('smoother: holds the last reading, then expires', () => {
   assert.equal(fresh.held, false);
   assert.ok(Math.abs(centsOff(fresh.freq, 392)) < 1e-6);
 });
+
+// ---- Requested checks: swar + cents for different Sa choices, YIN within 2 cents ----
+
+test('freqToSwar: swar and cents for different Sa choices', () => {
+  // [Sa index, Sa name, frequency, expected swar, expected cents]
+  // Expected cents were computed independently (Python, equal temperament, A4 = 440).
+  const cases = [
+    [0, 'C', 261.63, 'Sa', 0.03],
+    [1, 'C♯', 277.18, 'Sa', -0.02],
+    [0, 'C', 277.18, 'komal Re', -0.02],
+    [2, 'D', 440.0, 'Pa', 0.0],
+    [8, 'G♯', 415.3, 'Sa', -0.02],
+    [11, 'B', 493.88, 'Sa', -0.01],
+    [9, 'A', 444.0, 'Sa', 15.67],
+    [4, 'E', 323.0, 'Sa', -35.16],
+    [5, 'F', 466.16, 'Ma', -0.01],
+    [6, 'F♯', 185.0, 'Sa', 0.03],
+    [0, 'C', 300.0, 'Re', 36.95],
+    [7, 'G', 98.0, 'Sa', 0.02],
+    [3, 'D♯', 155.56, 'Sa', -0.04],
+    [10, 'A♯', 233.08, 'Sa', -0.01],
+  ];
+  for (const [sa, saName, f, swar, cents] of cases) {
+    const s = freqToSwar(f, sa);
+    const msg = `Sa=${saName}, ${f} Hz → ${s.name} ${s.cents.toFixed(2)}¢ (want ${swar} ${cents}¢)`;
+    assert.equal(s.name, swar, msg);
+    assert.ok(Math.abs(s.cents - cents) < 0.01, msg);
+  }
+});
+
+for (const sr of [44100, 48000]) {
+  test(`YIN: generated sine waves within 2 cents at ${sr} Hz`, () => {
+    for (const f of [261.63, 277.18, 146.83, 196.0, 220.0, 293.66, 349.23, 392.0, 440.0, 523.25]) {
+      const r = yin(tone(f, sr), sr);
+      assert.ok(r, `no pitch for ${f} Hz`);
+      const off = centsOff(r.freq, f);
+      assert.ok(Math.abs(off) < 2, `${f} Hz read as ${r.freq.toFixed(3)} Hz (${off.toFixed(3)} cents)`);
+    }
+  });
+}
