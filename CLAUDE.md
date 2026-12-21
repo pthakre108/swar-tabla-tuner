@@ -15,6 +15,8 @@ Mobile-first tabla tuner, served as static files from the repo root on GitHub Pa
 
 - `index.html`, `style.css`, `app.js`: the page, its styles and the browser code
 - `pitch.js`: the pure pitch math
+- `icon.svg`: app icon source; `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` are rendered from it with `node tools/make-icons.js` (only after editing the icon)
+- `manifest.webmanifest`: Home Screen name, icons and full-screen display
 - `tests/pitch.test.js`: unit tests with generated sine waves (`node --test`)
 - `tests/version.test.js`: checks the version label and every `?v=` cache-busting number agree
 - `tests/e2e.js`: headless Chromium test that feeds a generated tone in as the microphone

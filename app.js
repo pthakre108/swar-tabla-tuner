@@ -1,10 +1,10 @@
 // Browser side of the tuner: microphone, audio graph, frame loop and UI.
 // All pitch math lives in pitch.js.
-import { yin, rms, freqToSwar, freqToNote, createSmoother, NOTE_NAMES } from './pitch.js?v=4';
+import { yin, rms, freqToSwar, freqToNote, createSmoother, NOTE_NAMES } from './pitch.js?v=5';
 
 // Bump this, and every ?v= in index.html and the import above, whenever a served file changes,
 // so phones fetch fresh copies instead of reusing cached ones. tests/version.test.js checks they match.
-export const APP_VERSION = '4';
+export const APP_VERSION = '5';
 
 const FFT_SIZE = 4096;        // ~85 ms at 48 kHz: several periods even for low bayan notes
 const MIN_FREQ = 60;
