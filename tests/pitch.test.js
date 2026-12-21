@@ -1,7 +1,7 @@
 // Run with: node --test   (from the repo root; no npm install needed)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { yin, rms, freqToSwar, noteFreq, createSmoother, SWAR_NAMES } from '../pitch.js';
+import { yin, rms, freqToSwar, freqToNote, noteFreq, createSmoother, SWAR_NAMES } from '../pitch.js';
 
 const N = 4096; // same buffer size the app uses
 
@@ -229,3 +229,36 @@ for (const sr of [44100, 48000]) {
     }
   });
 }
+
+test('freqToNote: exact note name and octave', () => {
+  // [frequency, expected label, expected cents]
+  const cases = [
+    [261.63, 'C4', 0.03],
+    [277.18, 'C♯4', -0.02],
+    [440.0, 'A4', 0],
+    [138.59, 'C♯3', -0.02],
+    [98.0, 'G2', 0.02],
+    [523.25, 'C5', 0.0],
+    [493.88, 'B4', -0.01],
+    [65.41, 'C2', 0.1],
+    [444.0, 'A4', 15.67],
+    [254.0, 'B3', 48.79],    // just under halfway to C4
+    [255.0, 'C4', -44.41],   // just over halfway, so rounds up into the next octave
+  ];
+  for (const [f, label, cents] of cases) {
+    const n = freqToNote(f);
+    assert.equal(n.label, label, `${f} Hz → ${n.label}`);
+    assert.ok(Math.abs(n.cents - cents) < 0.05, `${f} Hz → ${n.cents.toFixed(2)} cents (want ${cents})`);
+  }
+  assert.equal(freqToNote(0), null);
+});
+
+test('freqToNote and freqToSwar agree on cents when Sa is that note', () => {
+  for (const f of [110, 146.83, 200, 277.18, 333.3, 523.25]) {
+    const n = freqToNote(f);
+    const saIndex = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'].indexOf(n.name);
+    const s = freqToSwar(f, saIndex);
+    assert.equal(s.name, 'Sa');
+    assert.ok(Math.abs(s.cents - n.cents) < 1e-9);
+  }
+});

@@ -1,6 +1,6 @@
 // Browser side of the tuner: microphone, audio graph, frame loop and UI.
 // All pitch math lives in pitch.js.
-import { yin, rms, freqToSwar, createSmoother, NOTE_NAMES } from './pitch.js';
+import { yin, rms, freqToSwar, freqToNote, createSmoother, NOTE_NAMES } from './pitch.js';
 
 const FFT_SIZE = 4096;        // ~85 ms at 48 kHz: several periods even for low bayan notes
 const MIN_FREQ = 60;
@@ -11,12 +11,15 @@ const IN_TUNE_CENTS = 5;
 const CLOSE_CENTS = 15;
 const DIAL_DEG_PER_CENT = 60 / 50; // ±50 cents fills ±60° of the dial
 const STORAGE_KEY = 'swar.sa';
+const SILENCE_MS = 2000;      // a real microphone is never exactly silent for this long
+const LEVEL_MIN_DB = -60;     // left end of the level meter
 
 const $ = (id) => document.getElementById(id);
 const els = {
   sa: $('sa'), start: $('start'), status: $('status'),
-  swar: $('swar'), details: $('details'), needle: $('needle'),
+  swar: $('swar'), note: $('note'), details: $('details'), needle: $('needle'),
   ticks: $('ticks'), zone: $('zone'),
+  level: $('level'), levelFill: $('level-fill'), levelGate: $('level-gate'),
 };
 
 // ---------- Sa picker (saved between visits) ----------
@@ -83,6 +86,7 @@ function setState(state, held) {
 function render(reading) {
   if (!reading) {
     els.swar.textContent = '—';
+    els.note.innerHTML = '&nbsp;';
     els.details.innerHTML = '&nbsp;';
     els.needle.setAttribute('transform', `rotate(0 ${CX} ${CY})`);
     setState('idle', false);
@@ -93,6 +97,7 @@ function render(reading) {
   const abs = Math.abs(cents);
   const sign = cents > 0.5 ? '+' : cents < -0.5 ? '−' : '±';
   els.swar.textContent = s.name;
+  els.note.textContent = freqToNote(reading.freq).label;
   els.details.textContent = `${sign}${Math.round(abs)} cents · ${reading.freq.toFixed(1)} Hz`;
   const deg = Math.max(-50, Math.min(50, cents)) * DIAL_DEG_PER_CENT;
   els.needle.setAttribute('transform', `rotate(${deg.toFixed(2)} ${CX} ${CY})`);
@@ -104,6 +109,17 @@ function setStatus(text, isError = false) {
   els.status.classList.toggle('error', isError);
 }
 
+const levelPct = (level) => {
+  const db = 20 * Math.log10(Math.max(level, 1e-6));
+  return Math.max(0, Math.min(100, ((db - LEVEL_MIN_DB) / -LEVEL_MIN_DB) * 100));
+};
+els.levelGate.style.left = `${levelPct(GATE_RMS)}%`;
+
+function renderLevel(level) {
+  els.levelFill.style.width = `${levelPct(level)}%`;
+  els.level.classList.toggle('loud', level >= GATE_RMS);
+}
+
 // ---------- Audio ----------
 
 let ctx = null;
@@ -112,24 +128,38 @@ let analyser = null;
 let buf = null;
 let rafId = 0;
 let wakeLock = null;
+let lastSound = 0;      // last time the mic gave anything but exact zeros
 const smoother = createSmoother();
 
 function setButton(mode) {
   els.start.dataset.mode = mode;
   els.start.className = mode === 'start' ? '' : mode;
-  els.start.textContent = { start: 'Start', stop: 'Stop', resume: 'Tap to resume' }[mode];
+  els.start.textContent = { start: 'Start', stop: 'Stop', resume: 'Tap to resume', restart: 'Restart' }[mode];
 }
 
 function frame() {
   rafId = requestAnimationFrame(frame);
   if (!analyser || ctx.state !== 'running') return;
   analyser.getFloatTimeDomainData(buf);
+  const now = performance.now();
+  const level = rms(buf);
+  renderLevel(level);
+
+  // Watchdog: a live microphone always has some noise. Pure zeros mean no audio is arriving.
+  if (level > 0) {
+    lastSound = now;
+    if (els.start.dataset.mode === 'restart') { setButton('stop'); setStatus('Listening…'); }
+  } else if (now - lastSound > SILENCE_MS && els.start.dataset.mode === 'stop') {
+    setButton('restart');
+    setStatus('No sound is reaching the tuner. Tap Restart.', true);
+  }
+
   let freq = null;
-  if (rms(buf) >= GATE_RMS) {
+  if (level >= GATE_RMS) {
     const r = yin(buf, ctx.sampleRate, { minFreq: MIN_FREQ, maxFreq: MAX_FREQ, threshold: YIN_THRESHOLD });
     if (r) freq = r.freq;
   }
-  render(smoother.push(freq, performance.now()));
+  render(smoother.push(freq, now));
 }
 
 async function requestWakeLock() {
@@ -166,10 +196,20 @@ async function start() {
   }
   await resumed;
 
+  // The mic may have switched the audio session while the permission prompt was up.
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+
   analyser = ctx.createAnalyser();
   analyser.fftSize = FFT_SIZE;
   buf = new Float32Array(analyser.fftSize);
+  // Safari only processes nodes that lead to the output, so route the analyser into a
+  // muted gain node connected to the destination. Without this the analyser reads silence.
+  const mute = ctx.createGain();
+  mute.gain.value = 0;
   ctx.createMediaStreamSource(stream).connect(analyser);
+  analyser.connect(mute);
+  mute.connect(ctx.destination);
+  lastSound = performance.now();
 
   ctx.onstatechange = () => {
     if (!ctx) return;
@@ -204,6 +244,7 @@ function stop() {
   wakeLock = null;
   smoother.reset();
   render(null);
+  renderLevel(0);
   setButton('start');
 }
 
@@ -225,6 +266,7 @@ els.start.addEventListener('click', () => {
   const mode = els.start.dataset.mode;
   if (mode === 'stop') { stop(); setStatus('Stopped. Tap Start to listen again.'); }
   else if (mode === 'resume') resume();
+  else if (mode === 'restart') { stop(); start(); }
   else start();
 });
 
