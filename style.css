@@ -103,6 +103,10 @@ main {
 .off #needle line { stroke: var(--off); }
 .off #needle circle { fill: var(--off); }
 
+.tone #swar { color: var(--accent); }
+.tone #needle line { stroke: var(--accent); }
+.tone #needle circle { fill: var(--accent); }
+
 .held #readout, .held #needle { opacity: 0.5; }
 .idle #swar { color: var(--muted); }
 
@@ -149,5 +153,10 @@ button {
   touch-action: manipulation;
 }
 button:active { filter: brightness(0.9); }
+
+footer { display: flex; gap: 12px; }
+#tone { flex: 0 0 38%; background: #2c3540; }
+#tone[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+#start { flex: 1; }
 button.stop { background: #2c3540; }
 button.resume { background: var(--close); color: #111; }

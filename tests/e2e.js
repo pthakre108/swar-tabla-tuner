@@ -122,6 +122,59 @@ async function runSilent() {
   }
 }
 
+async function runTone() {
+  // Mic hears a G3 (196 Hz); the reference button should play Sa and pause the reading.
+  const wav = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tuner-')), 'tone.wav');
+  writeTone(wav, 196.0);
+  const browser = await chromium.launch({
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`],
+  });
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(url);
+    const audio = () => page.evaluate(() => {
+      const a = document.getElementById('tone-audio');
+      return { paused: a.paused, freq: a.dataset.freq, hasSrc: a.hasAttribute('src') };
+    });
+
+    // Works before the tuner is started.
+    await page.selectOption('#sa', '1'); // C♯
+    await page.click('#tone');
+    await page.waitForTimeout(400);
+    let a = await audio();
+    check(!a.paused && a.freq === '277.18', `Play Sa before Start: playing ${a.freq} Hz (want 277.18), paused=${a.paused}`);
+    check((await page.textContent('#tone')) === '■ Stop Sa', 'button shows Stop Sa while playing');
+    check((await page.textContent('#note')) === 'C♯4' && (await page.textContent('#swar')) === 'Sa',
+      `readout shows the reference: ${await page.textContent('#swar')} ${await page.textContent('#note')}`);
+
+    // While listening, the reading pauses and the reference stays on screen.
+    await page.click('#start');
+    await page.waitForTimeout(1200);
+    const cls = await page.evaluate(() => document.body.className);
+    check(cls === 'tone' && (await page.textContent('#note')) === 'C♯4', `tuner paused while Sa plays (state "${cls}")`);
+
+    // Changing Sa while playing switches the tone.
+    await page.selectOption('#sa', '2'); // D
+    await page.waitForTimeout(300);
+    a = await audio();
+    check(!a.paused && a.freq === '293.66', `Sa → D while playing: ${a.freq} Hz (want 293.66)`);
+
+    // Stopping the tone brings the mic reading back: G3 over Sa = D is Ma.
+    await page.click('#tone');
+    await page.waitForTimeout(1200);
+    a = await audio();
+    check(a.paused && !a.hasSrc, 'Stop Sa stops the audio');
+    check((await page.textContent('#tone')) === '♪ Play Sa', 'button back to Play Sa');
+    const swar = await page.textContent('#swar');
+    check(swar === 'Ma', `reading resumes after the tone: "${swar}" (want "Ma")`);
+    check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join('; ') : ''}`);
+  } finally {
+    await browser.close();
+  }
+}
+
 const server = await serve();
 const url = `http://127.0.0.1:${server.address().port}/`;
 try {
@@ -131,6 +184,7 @@ try {
   await run(138.59, 1, 'Sa', 'in-tune', 'C♯3');                              // C♯3 over Sa = C♯
   await run(220.0, 9, 'Sa', 'in-tune', 'A3', 0.02);                          // quiet tone: below the old gate, above the new one
   await runSilent();
+  await runTone();
 } finally {
   server.close();
 }

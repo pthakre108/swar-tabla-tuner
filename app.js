@@ -1,10 +1,11 @@
 // Browser side of the tuner: microphone, audio graph, frame loop and UI.
-// All pitch math lives in pitch.js.
-import { yin, rms, freqToSwar, freqToNote, createSmoother, NOTE_NAMES } from './pitch.js?v=5';
+// All pitch math lives in pitch.js; the reference tone is generated in tone.js.
+import { yin, rms, freqToSwar, freqToNote, noteFreq, createSmoother, NOTE_NAMES } from './pitch.js?v=6';
+import { makeToneWav } from './tone.js?v=6';
 
 // Bump this, and every ?v= in index.html and the import above, whenever a served file changes,
 // so phones fetch fresh copies instead of reusing cached ones. tests/version.test.js checks they match.
-export const APP_VERSION = '5';
+export const APP_VERSION = '6';
 
 const FFT_SIZE = 4096;        // ~85 ms at 48 kHz: several periods even for low bayan notes
 const MIN_FREQ = 60;
@@ -73,6 +74,7 @@ els.sa.value = String(saIndex);
 els.sa.addEventListener('change', () => {
   saIndex = parseInt(els.sa.value, 10);
   saveSa(saIndex);
+  if (tonePlaying) playTone(); // switch the reference to the new Sa (this change event is a tap)
 });
 
 // ---------- Dial ----------
@@ -185,6 +187,9 @@ function frame() {
     setStatus('No sound is reaching the tuner. Tap Restart.', true);
   }
 
+  // While the reference Sa plays, the mic hears it too, so don't read pitch.
+  if (tonePlaying) return;
+
   let raw = null;
   if (level >= GATE_RMS) {
     raw = yin(buf, ctx.sampleRate, { minFreq: MIN_FREQ, maxFreq: MAX_FREQ, threshold: YIN_THRESHOLD });
@@ -274,7 +279,7 @@ function stop() {
   wakeLock?.release().catch(() => {});
   wakeLock = null;
   smoother.reset();
-  render(null);
+  if (tonePlaying) renderTone(); else render(null);
   renderLevel(0);
   setButton('start');
 }
@@ -301,7 +306,59 @@ els.start.addEventListener('click', () => {
   else start();
 });
 
+// ---------- Reference tone ----------
+// An <audio> element plays a generated, seamlessly looping WAV of Sa. Unlike Web Audio,
+// media playback still sounds when the iPhone's silent switch is on.
+
+const TONE_OCTAVE = 4;
+const toneAudio = $('tone-audio');
+const toneButton = $('tone');
+let tonePlaying = false;
+let toneUrl = null;
+
+function renderTone() {
+  const f = noteFreq(saIndex, TONE_OCTAVE);
+  els.swar.textContent = 'Sa';
+  els.note.textContent = `${NOTE_NAMES[saIndex]}${TONE_OCTAVE}`;
+  els.details.textContent = `Reference tone · ${f.toFixed(1)} Hz`;
+  els.needle.setAttribute('transform', `rotate(0 ${CX} ${CY})`);
+  setState('tone', false);
+}
+
+function playTone() {
+  const f = noteFreq(saIndex, TONE_OCTAVE);
+  if (toneUrl) URL.revokeObjectURL(toneUrl);
+  toneUrl = URL.createObjectURL(new Blob([makeToneWav(f)], { type: 'audio/wav' }));
+  toneAudio.src = toneUrl;
+  toneAudio.dataset.freq = f.toFixed(2);
+  tonePlaying = true;
+  toneButton.textContent = '■ Stop Sa';
+  toneButton.setAttribute('aria-pressed', 'true');
+  renderTone();
+  toneAudio.play().catch(() => {
+    stopTone();
+    setStatus('Could not play the reference tone.', true);
+  });
+}
+
+function stopTone() {
+  toneAudio.pause();
+  toneAudio.removeAttribute('src');
+  toneAudio.load();
+  delete toneAudio.dataset.freq;
+  if (toneUrl) { URL.revokeObjectURL(toneUrl); toneUrl = null; }
+  if (!tonePlaying) return;
+  tonePlaying = false;
+  toneButton.textContent = '♪ Play Sa';
+  toneButton.setAttribute('aria-pressed', 'false');
+  smoother.reset();
+  render(null);
+}
+
+toneButton.addEventListener('click', () => (tonePlaying ? stopTone() : playTone()));
+
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') stopTone(); // don't keep playing in a pocket
   if (document.visibilityState !== 'visible' || !ctx) return;
   if (ctx.state === 'running') requestWakeLock();
   else { setButton('resume'); setStatus('Paused. Tap to resume.'); }
