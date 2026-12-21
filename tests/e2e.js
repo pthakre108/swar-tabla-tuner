@@ -1,0 +1,101 @@
+// End-to-end check in headless Chromium: a generated tone is fed in as the microphone.
+// Run with: node tests/e2e.js   (needs Playwright with Chromium available; not part of `node --test`)
+import { createRequire } from 'node:module';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SR = 48000;
+
+/** 16-bit mono WAV of a harmonic tone. */
+function writeTone(file, freq, seconds = 4) {
+  const n = SR * seconds;
+  const data = Buffer.alloc(n * 2);
+  const amps = [1, 0.5, 0.3, 0.15];
+  for (let i = 0; i < n; i++) {
+    let v = 0;
+    amps.forEach((a, k) => { v += a * Math.sin(2 * Math.PI * freq * (k + 1) * i / SR); });
+    data.writeInt16LE(Math.round(v * 0.3 * 32767 / 1.95), i * 2);
+  }
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVE', 8);
+  h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(SR, 24); h.writeUInt32LE(SR * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
+  h.write('data', 36); h.writeUInt32LE(data.length, 40);
+  fs.writeFileSync(file, Buffer.concat([h, data]));
+}
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+function serve() {
+  const server = http.createServer((req, res) => {
+    const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const file = path.join(ROOT, rel === '/' ? 'index.html' : rel);
+    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.writeHead(404); res.end(); return;
+    }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
+let failures = 0;
+function check(cond, msg) {
+  console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`);
+  if (!cond) failures++;
+}
+
+async function run(freq, saIndex, expectSwar, expectState) {
+  const wav = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tuner-')), 'tone.wav');
+  writeTone(wav, freq);
+  const browser = await chromium.launch({
+    args: [
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+      `--use-file-for-fake-audio-capture=${wav}`,
+    ],
+  });
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(url);
+
+    check(await page.evaluate(() => document.body.classList.contains('idle')), 'idle before the tap');
+    await page.selectOption('#sa', String(saIndex));
+    await page.click('#start');
+    await page.waitForFunction((want) => document.getElementById('swar').textContent === want, expectSwar, { timeout: 8000 })
+      .catch(() => {});
+    await page.waitForTimeout(800); // let the smoother settle
+    const swar = await page.textContent('#swar');
+    const details = await page.textContent('#details');
+    const cls = await page.evaluate(() => document.body.className);
+    check(swar === expectSwar, `${freq.toFixed(2)} Hz, Sa=${saIndex}: swar "${swar}" (want "${expectSwar}"), ${details}`);
+    check(cls.includes(expectState), `state "${cls}" (want "${expectState}")`);
+    check((await page.textContent('#start')) === 'Stop', 'button shows Stop while listening');
+
+    await page.reload();
+    check((await page.inputValue('#sa')) === String(saIndex), 'Sa choice survives a reload');
+    check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join('; ') : ''}`);
+  } finally {
+    await browser.close();
+  }
+}
+
+const server = await serve();
+const url = `http://127.0.0.1:${server.address().port}/`;
+try {
+  await run(196.0, 0, 'Pa', 'in-tune');                              // G3 over Sa = C
+  await run(196.0 * Math.pow(2, 25 / 1200), 7, 'Sa', 'off');          // G + 25 cents over Sa = G
+  await run(155.56 * Math.pow(2, -10 / 1200), 0, 'komal Ga', 'close'); // D♯3 − 10 cents over Sa = C
+} finally {
+  server.close();
+}
+console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');
+process.exit(failures ? 1 : 0);

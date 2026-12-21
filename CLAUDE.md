@@ -1,0 +1,19 @@
+# Swar tabla tuner
+
+Mobile-first tabla tuner, served as static files from the repo root on GitHub Pages.
+
+## Rules
+
+- **Plain HTML/JS only.** HTML, CSS and vanilla JavaScript (ES modules). No frameworks, no libraries, no bundler, no build step. The site must run straight from the files in the repo; npm is never needed to run it.
+- **Must work on iPhone Safari.** Check every Web API used against Safari/iOS support. Keep layouts mobile-first and touch-friendly, and respect safe-area insets.
+- **Audio only starts from a user tap.** Create/resume the `AudioContext` and call `getUserMedia` only inside a tap handler. Never start audio on page load. Recover from iOS interruptions (calls, screen lock) with a tap, too.
+- **Keep pitch math separate from UI.** `pitch.js` holds the pure math (YIN, frequency → swar + cents, smoothing) and must not touch the DOM or Web Audio. `app.js` holds the mic, audio and UI code and imports from `pitch.js`, never the other way round.
+- **Run tests before saying anything is done.** Run `node --test` from the repo root and report the result. If a change touches the browser side, also run `node tests/e2e.js`.
+
+## Layout
+
+- `index.html`, `style.css`, `app.js`: the page, its styles and the browser code
+- `pitch.js`: the pure pitch math
+- `tests/pitch.test.js`: unit tests with generated sine waves (`node --test`)
+- `tests/e2e.js`: headless Chromium test that feeds a generated tone in as the microphone
+- `package.json`: only sets `"type": "module"` so Node loads the ES modules; no dependencies

@@ -1,0 +1,6 @@
+{
+  "name": "swar-tabla-tuner",
+  "private": true,
+  "description": "Tells Node to load .js files as ES modules, for the tests only. The site itself needs no npm or build step.",
+  "type": "module"
+}
