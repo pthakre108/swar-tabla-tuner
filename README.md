@@ -8,6 +8,8 @@ Plain HTML, CSS and JavaScript: no frameworks, no build step, nothing to install
 
 Open the GitHub Pages link on your phone. The microphone only works on `https` pages, which GitHub Pages provides. Your Sa choice is remembered between visits.
 
+**Add it to your Home Screen** to use it like an app: in Safari tap Share → Add to Home Screen. It opens full screen with its own icon.
+
 Tips:
 
 - Strike cleanly near the edge (kinar) and hold the phone close. After the sound dies away, the reading stays on screen, dimmed, for about 1.5 s.
@@ -20,6 +22,9 @@ Tips:
 | `index.html`, `style.css` | The page and its styles |
 | `app.js` | Microphone, audio, frame loop and display |
 | `pitch.js` | Pure pitch math: YIN pitch detection, frequency → swar + cents, smoothing. No DOM or audio code. |
+| `icon.svg` | App icon source; the PNG icons are rendered from it with `node tools/make-icons.js` (only needed after editing the icon; needs Playwright) |
+| `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | Home Screen and manifest icons |
+| `manifest.webmanifest` | App name, icons and full-screen display for the Home Screen |
 | `tests/pitch.test.js` | Unit tests using generated sine and harmonic tones |
 | `tests/e2e.js` | Headless Chromium test that plays a generated tone in as the microphone |
 | `package.json` | Only `"type": "module"` so Node loads the ES modules; no dependencies |
