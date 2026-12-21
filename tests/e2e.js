@@ -68,6 +68,9 @@ async function run(freq, saIndex, expectSwar, expectState, expectNote) {
     await page.goto(url);
 
     check(await page.evaluate(() => document.body.classList.contains('idle')), 'idle before the tap');
+    const wantVersion = `v${fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1]}`;
+    const shownVersion = await page.textContent('#version');
+    check(shownVersion === wantVersion, `version label "${shownVersion}" (want "${wantVersion}")`);
     await page.selectOption('#sa', String(saIndex));
     await page.click('#start');
     await page.waitForFunction((want) => document.getElementById('swar').textContent === want, expectSwar, { timeout: 8000 })

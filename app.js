@@ -1,6 +1,10 @@
 // Browser side of the tuner: microphone, audio graph, frame loop and UI.
 // All pitch math lives in pitch.js.
-import { yin, rms, freqToSwar, freqToNote, createSmoother, NOTE_NAMES } from './pitch.js';
+import { yin, rms, freqToSwar, freqToNote, createSmoother, NOTE_NAMES } from './pitch.js?v=3';
+
+// Bump this, and every ?v= in index.html and the import above, whenever a served file changes,
+// so phones fetch fresh copies instead of reusing cached ones. tests/version.test.js checks they match.
+export const APP_VERSION = '3';
 
 const FFT_SIZE = 4096;        // ~85 ms at 48 kHz: several periods even for low bayan notes
 const MIN_FREQ = 60;
@@ -15,6 +19,7 @@ const SILENCE_MS = 2000;      // a real microphone is never exactly silent for t
 const LEVEL_MIN_DB = -60;     // left end of the level meter
 
 const $ = (id) => document.getElementById(id);
+$('version').textContent = `v${APP_VERSION}`;
 const els = {
   sa: $('sa'), start: $('start'), status: $('status'),
   swar: $('swar'), note: $('note'), details: $('details'), needle: $('needle'),
