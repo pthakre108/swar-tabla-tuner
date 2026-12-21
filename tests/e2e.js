@@ -14,14 +14,14 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SR = 48000;
 
 /** 16-bit mono WAV of a harmonic tone. */
-function writeTone(file, freq, seconds = 4) {
+function writeTone(file, freq, seconds = 4, amp = 0.3) {
   const n = SR * seconds;
   const data = Buffer.alloc(n * 2);
   const amps = [1, 0.5, 0.3, 0.15];
   for (let i = 0; i < n; i++) {
     let v = 0;
     amps.forEach((a, k) => { v += a * Math.sin(2 * Math.PI * freq * (k + 1) * i / SR); });
-    data.writeInt16LE(Math.round(v * 0.3 * 32767 / 1.95), i * 2);
+    data.writeInt16LE(Math.round(v * amp * 32767 / 1.95), i * 2);
   }
   const h = Buffer.alloc(44);
   h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVE', 8);
@@ -51,7 +51,7 @@ function check(cond, msg) {
   if (!cond) failures++;
 }
 
-async function run(freq, saIndex, expectSwar, expectState) {
+async function run(freq, saIndex, expectSwar, expectState, expectNote) {
   const wav = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tuner-')), 'tone.wav');
   writeTone(wav, freq);
   const browser = await chromium.launch({
@@ -78,6 +78,10 @@ async function run(freq, saIndex, expectSwar, expectState) {
     const cls = await page.evaluate(() => document.body.className);
     check(swar === expectSwar, `${freq.toFixed(2)} Hz, Sa=${saIndex}: swar "${swar}" (want "${expectSwar}"), ${details}`);
     check(cls.includes(expectState), `state "${cls}" (want "${expectState}")`);
+    const note = await page.textContent('#note');
+    check(note === expectNote, `note "${note}" (want "${expectNote}")`);
+    const levelWidth = await page.evaluate(() => parseFloat(document.getElementById('level-fill').style.width));
+    check(levelWidth > 40, `level meter shows sound (${levelWidth.toFixed(0)}%)`);
     check((await page.textContent('#start')) === 'Stop', 'button shows Stop while listening');
 
     await page.reload();
@@ -88,12 +92,36 @@ async function run(freq, saIndex, expectSwar, expectState) {
   }
 }
 
+async function runSilent() {
+  const wav = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tuner-')), 'silence.wav');
+  writeTone(wav, 200, 4, 0); // all zeros: what Safari gives when no audio reaches the analyser
+  const browser = await chromium.launch({
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.goto(url);
+    await page.click('#start');
+    await page.waitForTimeout(3500);
+    const btn = await page.textContent('#start');
+    const status = await page.textContent('#status');
+    check(btn === 'Restart', `silent mic: button "${btn}" (want "Restart"), status "${status}"`);
+    await page.click('#start');
+    await page.waitForTimeout(300);
+    check((await page.textContent('#start')) === 'Stop', 'Restart tap starts listening again');
+  } finally {
+    await browser.close();
+  }
+}
+
 const server = await serve();
 const url = `http://127.0.0.1:${server.address().port}/`;
 try {
-  await run(196.0, 0, 'Pa', 'in-tune');                              // G3 over Sa = C
-  await run(196.0 * Math.pow(2, 25 / 1200), 7, 'Sa', 'off');          // G + 25 cents over Sa = G
-  await run(155.56 * Math.pow(2, -10 / 1200), 0, 'komal Ga', 'close'); // D♯3 − 10 cents over Sa = C
+  await run(196.0, 0, 'Pa', 'in-tune', 'G3');                               // G3 over Sa = C
+  await run(196.0 * Math.pow(2, 25 / 1200), 7, 'Sa', 'off', 'G3');           // G + 25 cents over Sa = G
+  await run(155.56 * Math.pow(2, -10 / 1200), 0, 'komal Ga', 'close', 'D♯3'); // D♯3 − 10 cents over Sa = C
+  await run(138.59, 1, 'Sa', 'in-tune', 'C♯3');                              // C♯3 over Sa = C♯
+  await runSilent();
 } finally {
   server.close();
 }

@@ -100,6 +100,24 @@ export function freqToSwar(freq, saIndex, a4 = 440) {
   };
 }
 
+/**
+ * Nearest equal-tempered note, e.g. 138.6 Hz → { name: 'C♯', octave: 3, label: 'C♯3', cents: … }.
+ * Octaves follow scientific pitch notation (middle C = C4, A4 = a4 Hz).
+ */
+export function freqToNote(freq, a4 = 440) {
+  if (!(freq > 0)) return null;
+  const midiFloat = 69 + 12 * Math.log2(freq / a4);
+  const midi = Math.round(midiFloat);
+  const index = ((midi % 12) + 12) % 12;
+  const octave = Math.floor(midi / 12) - 1;
+  return {
+    name: NOTE_NAMES[index],
+    octave,
+    label: `${NOTE_NAMES[index]}${octave}`,
+    cents: (midiFloat - midi) * 100,
+  };
+}
+
 function median(values) {
   const s = [...values].sort((a, b) => a - b);
   const m = s.length >> 1;

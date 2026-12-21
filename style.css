@@ -88,6 +88,7 @@ main {
 
 #readout { text-align: center; transition: opacity 0.3s; }
 #swar { font-size: clamp(3rem, 16vw, 5rem); font-weight: 700; line-height: 1.1; }
+#note { font-size: clamp(1.6rem, 8vw, 2.2rem); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
 #details { font-size: 1.15rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Needle and name colours by how close the pitch is (state class on <body>). */
@@ -103,6 +104,21 @@ main {
 
 .held #readout, .held #needle { opacity: 0.5; }
 .idle #swar { color: var(--muted); }
+
+/* Microphone input level; the tick marks the level a sound must reach to be measured. */
+#level {
+  position: relative;
+  width: 70%;
+  max-width: 280px;
+  height: 6px;
+  margin-top: 10px;
+  border-radius: 3px;
+  background: #1d232b;
+  overflow: hidden;
+}
+#level-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: #4a5562; }
+#level.loud #level-fill { background: var(--accent); }
+#level-gate { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--muted); }
 
 #status {
   margin: 8px 0 0;
