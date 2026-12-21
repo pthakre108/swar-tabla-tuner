@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111418">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Swar Tabla Tuner</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="idle">
+  <header>
+    <h1>Swar</h1>
+    <label class="sa-picker">
+      <span>Sa</span>
+      <select id="sa" aria-label="Sa (tonic)"></select>
+    </label>
+  </header>
+
+  <main>
+    <svg id="dial" viewBox="0 0 200 124" role="img" aria-label="Tuning needle">
+      <g id="ticks"></g>
+      <path id="zone" />
+      <g id="needle">
+        <line x1="100" y1="112" x2="100" y2="28" />
+        <circle cx="100" cy="112" r="5" />
+      </g>
+      <text x="22" y="122" class="end">flat</text>
+      <text x="178" y="122" class="end">sharp</text>
+    </svg>
+
+    <div id="readout" aria-live="polite">
+      <div id="swar">—</div>
+      <div id="details">&nbsp;</div>
+    </div>
+
+    <p id="status">Tap Start, then strike the tabla.</p>
+  </main>
+
+  <footer>
+    <button id="start" type="button">Start</button>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
